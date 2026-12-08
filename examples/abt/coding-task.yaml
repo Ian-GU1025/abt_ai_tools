@@ -1,0 +1,9 @@
+task_id: greeting
+description: Implement a small greeting function.
+initial_prompt: Create answer.py with a greet(name) function. Follow repository conventions. An empty name should greet World.
+success_criteria:
+  - type: run_command
+    command: >-
+      python -c "from answer import greet; assert greet('Sam') == 'Hello, Sam!'; assert greet('') == 'Hello, World!'"
+    description: Both greeting cases pass.
+

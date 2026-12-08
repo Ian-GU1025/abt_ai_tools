@@ -1,0 +1,10 @@
+task_id: expected
+description: Verify the expected policy outcome
+pre_run:
+  - command: "cat policy.txt > answer.txt"
+success_criteria:
+  - type: file_contains
+    path: answer.txt
+    includes: ["green"]
+    description: Expected answer is present
+

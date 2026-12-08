@@ -1,0 +1,19 @@
+seed: 73
+repeats: 2
+baseline:
+  config:
+    agent: {type: claude-code, permission_mode: acceptEdits}
+    sandbox: {driver: docker}
+    run_limits: {task_timeout: 240, max_turns: 12}
+change_bundle:
+  version: codex-with-conventions-v1
+  config:
+    agent: {type: codex}
+  files:
+    AGENTS.md: conventions.md
+    .agents/skills/format-answer/SKILL.md: skill.md
+tasks:
+  - file: coding-task.yaml
+    artifact: answer.py
+    stratum: positive
+

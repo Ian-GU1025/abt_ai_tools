@@ -1,0 +1,16 @@
+seed: 23
+repeats: 2
+baseline:
+  config:
+    agent: {type: none}
+    sandbox: {driver: docker, docker: {network: none}}
+  files:
+    policy.txt: baseline.txt
+change_bundle:
+  version: policy-v2
+  files:
+    policy.txt: treatment.txt
+tasks:
+  - {file: expected.yaml, artifact: answer.txt, stratum: positive}
+  - {file: unrelated.yaml, artifact: answer.txt, stratum: unrelated}
+

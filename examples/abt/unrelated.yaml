@@ -1,0 +1,10 @@
+task_id: unrelated
+description: Verify the unrelated policy outcome
+pre_run:
+  - command: "echo constant > answer.txt"
+success_criteria:
+  - type: file_contains
+    path: answer.txt
+    includes: ["constant"]
+    description: Expected answer is present
+

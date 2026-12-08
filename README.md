@@ -1,4 +1,8 @@
-# Coder Eval — evaluate and benchmark AI coding agents and their skills
+# ABT AI Tools
+
+用独立工作区配对比较 coding agent、模型、skills、hooks、MCP 和业务知识文件。命令行冻结两臂配置并调度重复运行，本地网页支持结果盲审、证据复查和配对统计。参见 [ABT 快速开始与实验格式](docs/ABT.md)。
+
+## Coder Eval — upstream evaluation engine
 
 [![PyPI](https://img.shields.io/pypi/v/coder-eval.svg)](https://pypi.org/project/coder-eval/)
 [![GitHub Marketplace](https://img.shields.io/badge/marketplace-coder__eval-2ea44f.svg)](https://github.com/marketplace/actions/coder_eval)

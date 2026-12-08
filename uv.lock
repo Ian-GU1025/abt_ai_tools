@@ -581,6 +581,7 @@ dependencies = [
     { name = "tomli-w" },
     { name = "tqdm" },
     { name = "typer" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
@@ -654,6 +655,7 @@ requires-dist = [
     { name = "tqdm", specifier = ">=4.67.3" },
     { name = "typer", specifier = ">=0.24.1,<0.29" },
     { name = "uipath", marker = "extra == 'uipath'", specifier = ">=2.10.31" },
+    { name = "uvicorn", specifier = ">=0.49" },
 ]
 provides-extras = ["dev", "uipath", "litellm", "codex", "antigravity", "opencode", "pi", "harbor"]
 
