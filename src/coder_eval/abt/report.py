@@ -26,7 +26,7 @@ def report(root):
         row["metrics"] = values
         if row["status"] == "finished":
             trigger = values.get("trigger")
-            values["trigger_rate"] = None if trigger == "unknown" else int(trigger == "triggered")
+            values["trigger_rate"] = None if trigger in (None, "unknown") else int(trigger == "triggered")
             pairs.setdefault((row["task"], row["replicate"]), {})[row["arm"]] = values
     strata = {i: t.get("stratum", "positive") for i, t in study["tasks"].items()}
     groups = {}
@@ -34,11 +34,15 @@ def report(root):
         metrics = {}
         for metric in ("score", "success", "tokens", "cost", "seconds", "trigger_rate"):
             tasks = {}
+            observed = {"baseline": {}, "treatment": {}}
             for (task, _), arms in pairs.items():
                 if group != "overall" and strata[task] != group:
                     continue
                 a = arms.get("baseline", {}).get(metric)
                 b = arms.get("treatment", {}).get(metric)
+                for arm, value in (("baseline", a), ("treatment", b)):
+                    if value is not None:
+                        observed[arm].setdefault(task, []).append(value)
                 if a is not None and b is not None:
                     tasks.setdefault(task, []).append(b - a)
             by_task = {key: mean(data) for key, data in tasks.items()}
@@ -50,6 +54,13 @@ def report(root):
                 "by_task": by_task,
                 "paired_repeats": sum(map(len, tasks.values())),
                 "n_tasks": len(tasks),
+                "arms": {
+                    arm: {
+                        "mean": mean(mean(v) for v in data.values()) if data else None,
+                        "observations": sum(map(len, data.values())),
+                    }
+                    for arm, data in observed.items()
+                },
             }
         ci = metrics["score"]["ci95"]
         metrics["conclusion"] = "有回归" if ci and ci[1] < 0 else "有效" if ci and ci[0] > 0 else "未证明有效"

@@ -14,10 +14,10 @@ from importlib.metadata import version
 from pathlib import Path
 
 import yaml
-from coder_eval.models.tasks import UnknownTaskFieldWarning
 
-from coder_eval.orchestration.task_loader import load_task
+from coder_eval.models.tasks import UnknownTaskFieldWarning
 from coder_eval.orchestration.experiment import _find_default_experiment, load_experiment, resolve_task_for_variant
+from coder_eval.orchestration.task_loader import load_task
 
 
 def write(path, value):
@@ -176,6 +176,18 @@ def freeze_task_sources(task, base, bucket):
             raise ValueError(f"Run directory is inside input {source}")
         overlay(source, target)
         mapping[key] = str(target)
+    dataset = task.get("dataset")
+    if dataset and dataset.get("paths"):
+        frozen = []
+        for i, reference in enumerate(dataset["paths"]):
+            source = (base / reference).resolve()
+            target = bucket / "datasets" / f"{i}.jsonl"
+            if not source.is_file():
+                raise ValueError(f"Dataset input is missing: {source}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            frozen.append(str(target))
+        dataset["paths"] = frozen
 
 
 def prepare(manifest: Path, root: Path):

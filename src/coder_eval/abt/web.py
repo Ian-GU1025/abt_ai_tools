@@ -5,6 +5,7 @@ import json
 import secrets
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import uvicorn
 from starlette.applications import Starlette
@@ -12,7 +13,6 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Route
-from urllib.parse import parse_qs
 
 from .manifest import read
 from .report import report
@@ -33,14 +33,17 @@ def page(title, content):
     h1{{font-size:2rem}}.grid{{display:grid;grid-template-columns:1fr 1fr;gap:1rem}}
     article,form,table{{background:white;padding:1rem;border:1px solid #d2d9d5;border-radius:6px}}
     table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:.65rem;border-bottom:1px solid #ddd}}
-    pre{{max-height:65vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 'IBM Plex Mono',monospace}}
+    pre{{max-height:65vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+    font:14px/1.55 'IBM Plex Mono',monospace}}
     input,textarea,select,button{{font:inherit;padding:.45rem}}form{{display:grid;gap:.75rem;margin-top:1rem}}
     button{{background:#215c4e;color:white;border:0;cursor:pointer}}@media(max-width:700px){{.grid{{grid-template-columns:1fr}}}}
     </style><header><strong>ABT / 实验工作台</strong><a href="/">配对运行</a><a href="/report">统计报告</a></header>
     <main><h1>{esc(title)}</h1>{content}</main></html>""",
         headers={
             "Cache-Control": "no-store",
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+            "Content-Security-Policy": (
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
+            ),
         },
     )
 
@@ -50,7 +53,10 @@ def app(root):
     csrf = secrets.token_urlsafe(32)
 
     def pair_rows(db, task, n):
-        return db.execute("SELECT * FROM runs WHERE task=? AND replicate=? ORDER BY arm", (task, n)).fetchall()
+        return db.execute(
+            "SELECT * FROM runs WHERE task=? AND replicate=? ORDER BY arm",
+            (task, n),
+        ).fetchall()
 
     async def home(request):
         with database(root) as db:
@@ -93,7 +99,7 @@ def app(root):
                     return PlainTextResponse("此组已提交", 409)
                 return RedirectResponse(request.url.path, status_code=303)
             cards = []
-            for label, row in zip("AB", rows):
+            for label, row in zip("AB", rows, strict=True):
                 folder = (root / row["result"]).parent
                 artifact = folder / "review.txt"
                 body = artifact.read_text(encoding="utf8") if artifact.exists() else "未生成指定产物"
@@ -111,15 +117,17 @@ def app(root):
                             with path.open("rb") as stream:
                                 excerpt = stream.read(256_000).decode("utf8", "replace")
                             details += f"<details><summary>{esc(name)}</summary><pre>{esc(excerpt)}</pre></details>"
-                    details += f"<pre>{esc(json.dumps(metrics, ensure_ascii=False, indent=2))}</pre>"
+                    details += "<pre>" + esc(json.dumps(metrics, ensure_ascii=False, indent=2)) + "</pre>"
                 identity = f" · {row['arm']}" if r["submitted"] else ""
                 cards.append(f"<article><h2>{label}{identity}</h2><pre>{esc(body)}</pre>{details}</article>")
             if r["submitted"]:
                 form = f"<p>{esc(r['reviewer'])} · {esc(r['choice'])} · {esc(r['reason'])}</p>"
             else:
                 form = f'''<form method="post"><input type="hidden" name="csrf" value="{csrf}">
-                  <label>结果 <select name="choice"><option>A</option><option>B</option><option value="tie">平局</option></select></label>
-                  <label>评审人 <input name="reviewer" required></label><label>理由 <textarea name="reason" required></textarea></label>
+                  <label>结果 <select name="choice"><option>A</option><option>B</option>
+                  <option value="tie">平局</option></select></label>
+                  <label>评审人 <input name="reviewer" required></label>
+                  <label>理由 <textarea name="reason" required></textarea></label>
                   <button>提交并揭盲</button></form>'''
             description = study["arms"]["baseline"]["tasks"][task]["description"]
             return page(
@@ -137,13 +145,20 @@ def app(root):
                     continue
                 ci = m["ci95"]
                 delta = m["delta"]
+                a, b = (m["arms"][arm]["mean"] for arm in ("baseline", "treatment"))
+
+                def number(value):
+                    return "—" if value is None else f"{value:.4g}"
+
                 rows.append(
-                    f"<tr><td>{esc(metric)}</td><td>{delta if delta is not None else '—'}</td>"
+                    f"<tr><td>{esc(metric)}</td><td>{number(a)}</td><td>{number(b)}</td><td>{number(delta)}</td>"
                     f"<td>{esc(ci or '—')}</td><td>{m['n_tasks']}</td><td>{m['paired_repeats']}</td></tr>"
                 )
             content.append(
-                f"<h2>{esc(group)} · {esc(metrics['conclusion'])}</h2><table><tr><th>指标</th>"
-                "<th>T − B</th><th>95% 区间</th><th>任务数</th><th>配对数</th></tr>" + "".join(rows) + "</table>"
+                f"<h2>{esc(group)} · {esc(metrics['conclusion'])}</h2>"
+                "<table><tr><th>指标</th><th>Baseline</th><th>Treatment</th>"
+                "<th>配对差值</th><th>95% 区间</th><th>任务数</th>"
+                "<th>配对数</th></tr>" + "".join(rows) + "</table>"
             )
         content.append(f"<p>盲审票数 {esc(data['votes'])}</p>")
         content.append(

@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .manifest import digest, safe_path, verify, read, write
+from .manifest import digest, read, safe_path, verify, write
 
 
 def database(root):
@@ -91,41 +91,44 @@ def one(root, study, job):
             "--format",
             "harbor",
         ]
-        with (folder / "runner.log").open("wb") as log:
-            with subprocess.Popen(
-                command, stdout=log, stderr=subprocess.STDOUT, start_new_session=os.name != "nt"
-            ) as proc:
-                while proc.poll() is None:
-                    try:
-                        proc.wait(timeout=1)
-                    except subprocess.TimeoutExpired:
-                        with database(root) as db:
-                            state = db.execute(
-                                "SELECT status FROM runs WHERE task=? AND replicate=? AND arm=?", job
-                            ).fetchone()[0]
-                        if state == "cancel_requested":
-                            if os.name == "nt":
-                                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
-                            else:
-                                os.killpg(proc.pid, signal.SIGINT)
-                                try:
-                                    proc.wait(timeout=15)
-                                except subprocess.TimeoutExpired:
-                                    os.killpg(proc.pid, signal.SIGKILL)
-                            raise InterruptedError("Cancelled by operator")
+        with (
+            (folder / "runner.log").open("wb") as log,
+            subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=os.name != "nt") as proc,
+        ):
+            while proc.poll() is None:
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    with database(root) as db:
+                        state = db.execute(
+                            "SELECT status FROM runs WHERE task=? AND replicate=? AND arm=?", job
+                        ).fetchone()[0]
+                    if state == "cancel_requested":
+                        if os.name == "nt":
+                            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+                        else:
+                            os.killpg(proc.pid, signal.SIGINT)
+                            try:
+                                proc.wait(timeout=15)
+                            except subprocess.TimeoutExpired:
+                                os.killpg(proc.pid, signal.SIGKILL)
+                        raise InterruptedError("Cancelled by operator") from None
         outputs = list((folder / "engine").glob("*/*/*/task.json"))
         if len(outputs) != 1:
             raise RuntimeError(f"Expected one task result, got {len(outputs)} (exit {proc.returncode})")
         raw = read(outputs[0])
         workspace = outputs[0].parent / "artifacts" / task
-        usage = raw.get("total_token_usage") or {}
+        summary_file = folder / "engine" / "run.json"
+        summary_rows = read(summary_file).get("task_results", []) if summary_file.is_file() else []
+        summary = summary_rows[0] if len(summary_rows) == 1 else {}
         final = raw["final_status"]
         result = {
             "verdict": final,
             "score": raw.get("weighted_score"),
             "success": int(final == "SUCCESS"),
-            "tokens": usage.get("total_tokens"),
-            "cost": usage.get("total_cost_usd"),
+            "tokens": summary.get("total_tokens"),
+            "cost": summary.get("total_cost_usd"),
+            "cost_complete": summary.get("cost_complete"),
             "seconds": raw.get("duration_seconds"),
             "turns": raw.get("total_assistant_turns"),
             "evidence": str(outputs[0].relative_to(root)),
